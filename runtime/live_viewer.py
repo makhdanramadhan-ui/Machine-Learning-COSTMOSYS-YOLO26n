@@ -262,6 +262,8 @@ class LiveState:
             },
             "cameraConnected": connected,
             "lastFrameTs": int(frame_ms),
+            "viewers": self.public_stream.client_count(),
+            "maxViewers": self._max_public_viewers,
             "lastFirebaseWrite": {
                 "status": fb.get("status"),
                 "ts": fb.get("last_ts_ms"),
@@ -402,7 +404,16 @@ def _make_handler(
                     return
 
                 if not state.public_stream.try_acquire(max_clients=state.max_public_viewers()):
-                    self._send_json(503, {"error": "busy"}, cors=True)
+                    self._send_json(
+                        503,
+                        {
+                            "error": "busy",
+                            "reason": "viewer_limit_reached",
+                            "viewers": state.public_stream.client_count(),
+                            "maxViewers": state.max_public_viewers(),
+                        },
+                        cors=True,
+                    )
                     return
                 try:
                     self._stream_channel(
