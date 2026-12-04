@@ -47,7 +47,7 @@ class TestStallAssigner(unittest.TestCase):
             self.assertEqual(postures["S01"], "standing")
         postures, _, labels = tracker.observe([lying_box], 1600)
         self.assertEqual(postures["S01"], "standing")
-        self.assertEqual(labels[0], "Sapi 1 berdiri")
+        self.assertEqual(labels[0], "Sapi 1 - berdiri")
 
     def test_published_herd_payload_includes_stalls_and_preserves_counts(self) -> None:
         agg = HerdAggregator(

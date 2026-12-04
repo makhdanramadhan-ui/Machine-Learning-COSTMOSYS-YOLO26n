@@ -143,14 +143,14 @@ class StallTracker:
             self._last_smoothed[stall_id] = smoothed
             self._last_seen_ms[stall_id] = now_epoch_ms
             z = self.zone_by_id[stall_id]
-            box_labels[det_idx] = f"{display_label_for(z)} {POSTURE_TEXT_ID[smoothed]}"
+            box_labels[det_idx] = f"{display_label_for(z)} - {POSTURE_TEXT_ID[smoothed]}"
 
         unassigned_postures: list[str] = []
         for det_idx in unassigned:
             label = detections[det_idx][5]
             posture = POSTURE_BY_LABEL[label]
             unassigned_postures.append(posture)
-            box_labels[det_idx] = f"Sapi? {POSTURE_TEXT_ID[posture]}"
+            box_labels[det_idx] = f"Sapi? - {POSTURE_TEXT_ID[posture]}"
 
         for idx, det in enumerate(detections):
             if idx not in box_labels and det[5] == "person":
