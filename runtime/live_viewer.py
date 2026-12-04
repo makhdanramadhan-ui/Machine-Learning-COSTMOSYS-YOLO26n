@@ -140,21 +140,33 @@ class FirebaseTokenVerifier:
         return claims
 
 
-def draw_tracks(frame, boxes: list[tuple[int, int, int, int, int | None, str, float]], src_w: int, src_h: int):
+def draw_tracks(frame, boxes: list[tuple], src_w: int, src_h: int, stall_zones: list | None = None):
     h, w = frame.shape[:2]
     sx = w / src_w if src_w > 0 else 1.0
     sy = h / src_h if src_h > 0 else 1.0
     font = cv2.FONT_HERSHEY_SIMPLEX
     scale = 0.55 if w <= 1100 else 0.7
     thick = 2
-    for x1, y1, x2, y2, tid, label, conf in boxes:
+    if stall_zones:
+        import numpy as np
+        for z in stall_zones:
+            pts = np.array([[int(round(px * sx)), int(round(py * sy))] for px, py in z.polygon], dtype=np.int32)
+            cv2.polylines(frame, [pts], True, (110, 140, 150), 1, cv2.LINE_AA)
+    for box in boxes:
+        x1, y1, x2, y2, tid, label, conf = box[:7]
+        display_label = box[7] if len(box) > 7 and box[7] else None
         bx1 = max(0, min(w - 1, int(round(x1 * sx))))
         by1 = max(0, min(h - 1, int(round(y1 * sy))))
         bx2 = max(0, min(w - 1, int(round(x2 * sx))))
         by2 = max(0, min(h - 1, int(round(y2 * sy))))
         color = CLASS_COLORS.get(label, (180, 220, 100))
         cv2.rectangle(frame, (bx1, by1), (bx2, by2), color, thick)
-        text = f"{tid} {label} {conf:.2f}" if tid is not None else f"{label} {conf:.2f}"
+        if display_label:
+            text = f"{display_label} {conf:.2f}"
+        elif tid is not None:
+            text = f"{tid} {label} {conf:.2f}"
+        else:
+            text = f"{label} {conf:.2f}"
         (tw, th), base = cv2.getTextSize(text, font, scale, 1)
         ty = max(th + 6, by1)
         cv2.rectangle(frame, (bx1, ty - th - 6), (min(w, bx1 + tw + 6), ty + base - 2), color, -1)
@@ -447,6 +459,7 @@ class LiveViewerServer:
         public_fps: float = 2.0,
         public_quality: int = 50,
         max_width: int = 960,
+        stall_zones: list | None = None,
     ) -> None:
         self._hosts = hosts
         self._port = port
@@ -458,6 +471,7 @@ class LiveViewerServer:
         self._public_period = 1.0 / max(public_fps, 0.5)
         self._public_quality = public_quality
         self._max_width = max_width
+        self._stall_zones = list(stall_zones or [])
         self._stop = threading.Event()
         self._servers: dict[str, ThreadingHTTPServer] = {}
         self._handler_cls = _make_handler(state, verifier, latest_frame_epoch_fn)
@@ -509,8 +523,8 @@ class LiveViewerServer:
         else:
             disp = frame.copy()
         boxes, src_w, src_h = self._state.snapshot_overlay()
-        if boxes:
-            draw_tracks(disp, boxes, src_w or w, src_h or h)
+        if boxes or self._stall_zones:
+            draw_tracks(disp, boxes, src_w or w, src_h or h, stall_zones=self._stall_zones)
         return disp
 
     def _render_loop(self) -> None:

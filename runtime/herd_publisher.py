@@ -67,6 +67,7 @@ class HerdAggregator:
         window_sec: float = 60.0,
         max_gap_s: float = 6.0,
         zone_name: str = "Kamera_Kandang",
+        stall_zones: list | None = None,
     ) -> None:
         self.weights_name = weights_name
         self.weights_sha256 = weights_sha256
@@ -77,6 +78,7 @@ class HerdAggregator:
         self.window_sec = max(10.0, window_sec)
         self.max_gap_s = max_gap_s
         self.zone_name = zone_name
+        self.stall_zones = list(stall_zones or [])
         self._reset(time.monotonic(), int(time.time() * 1000), "stream1")
 
     def _reset(self, start_mono: float, start_epoch_ms: int, stream_name: str) -> None:
@@ -101,6 +103,20 @@ class HerdAggregator:
         self.max_cow_lying = 0
         self.max_person = 0
         self.last_counts: tuple[int, int, int] | None = None
+        self._stall_acc = {
+            z.id: {
+                "observed": 0.0,
+                "standing": 0.0,
+                "lying": 0.0,
+                "unobserved": 0.0,
+                "last_posture": "unobserved",
+                "last_seen_ms": 0,
+            }
+            for z in self.stall_zones
+        }
+        self._last_stall_postures: dict[str, str] = {}
+        self._unassigned_acc = {"standing": 0.0, "lying": 0.0, "samples": 0}
+        self._last_unassigned: list[str] = []
 
     def add_sample(
         self,
@@ -111,6 +127,8 @@ class HerdAggregator:
         cow_lying: int,
         person: int,
         cow_confs: list[float],
+        stall_postures: dict[str, str] | None = None,
+        unassigned_postures: list[str] | None = None,
     ) -> list[tuple[str, str, dict]]:
         emitted: list[tuple[str, str, dict]] = []
         midnight_ms = next_wib_midnight_ms(self.start_epoch_ms)
@@ -164,6 +182,26 @@ class HerdAggregator:
         if person > self.max_person:
             self.max_person = person
         self.last_counts = (cow_standing, cow_lying, person)
+        if self.stall_zones:
+            sp = stall_postures or {}
+            up = list(unassigned_postures or [])
+            for z in self.stall_zones:
+                acc = self._stall_acc[z.id]
+                posture = sp.get(z.id)
+                if posture in ("standing", "lying"):
+                    acc["observed"] += sample_dt
+                    acc[posture] += sample_dt
+                    acc["last_posture"] = posture
+                    acc["last_seen_ms"] = now_epoch_ms
+                else:
+                    acc["unobserved"] += sample_dt
+            self._last_stall_postures = dict(sp)
+            if up:
+                self._unassigned_acc["samples"] += 1
+                for posture in up:
+                    if posture in ("standing", "lying"):
+                        self._unassigned_acc[posture] += sample_dt
+            self._last_unassigned = up
         cows = cow_standing + cow_lying
         self.cows_total += cows
         if cows == 0:
@@ -198,6 +236,8 @@ class HerdAggregator:
         cow_sec_lying = self.cow_sec_lying
         person_sec_weighted = self.person_sec_weighted
         person_present_s = self.person_present_s
+        stall_acc = {k: dict(v) for k, v in self._stall_acc.items()}
+        unassigned_acc = dict(self._unassigned_acc)
         tail_dt = max(0.0, end_mono - self.last_sample_mono)
         if tail_dt > 0:
             if self.samples == 0 or tail_dt > self.max_gap_s:
@@ -212,6 +252,18 @@ class HerdAggregator:
                     person_sec_weighted += ps * tail_dt
                     if ps > 0:
                         person_present_s += tail_dt
+                if self.stall_zones:
+                    for z in self.stall_zones:
+                        acc = stall_acc[z.id]
+                        posture = self._last_stall_postures.get(z.id)
+                        if posture in ("standing", "lying"):
+                            acc["observed"] += tail_dt
+                            acc[posture] += tail_dt
+                        else:
+                            acc["unobserved"] += tail_dt
+                    for posture in self._last_unassigned:
+                        if posture in ("standing", "lying"):
+                            unassigned_acc[posture] += tail_dt
 
         raw_total = sum(max(0.0, durations.get(k, 0.0)) for k in DURATION_KEYS)
         scale = (round(window_s, 1) / raw_total) if raw_total > 0 else 1.0
@@ -283,6 +335,26 @@ class HerdAggregator:
             }
             payload["personSeconds"] = round(person_present_s * scale, 1)
             payload["countsVersion"] = 1
+            if self.stall_zones:
+                payload["stallVersion"] = 1
+                payload["stalls"] = {
+                    z.id: {
+                        "label": z.label,
+                        "name": z.name,
+                        "observedS": round(stall_acc[z.id]["observed"] * scale, 1),
+                        "standingS": round(stall_acc[z.id]["standing"] * scale, 1),
+                        "lyingS": round(stall_acc[z.id]["lying"] * scale, 1),
+                        "unobservedS": round(stall_acc[z.id]["unobserved"] * scale, 1),
+                        "latestPosture": stall_acc[z.id]["last_posture"],
+                        "lastSeenTs": int(stall_acc[z.id]["last_seen_ms"]),
+                    }
+                    for z in self.stall_zones
+                }
+                payload["unassigned"] = {
+                    "standingS": round(unassigned_acc["standing"] * scale, 1),
+                    "lyingS": round(unassigned_acc["lying"] * scale, 1),
+                    "samples": int(unassigned_acc["samples"]),
+                }
         return day_key, run_id, payload
 
 

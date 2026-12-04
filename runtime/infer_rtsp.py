@@ -30,6 +30,7 @@ from ultralytics import YOLO
 
 from herd_publisher import FirebaseHerdPublisher, HerdAggregator, file_sha256
 from live_viewer import FirebaseTokenVerifier, LiveState, LiveViewerServer, draw_tracks
+from stall_assigner import StallTracker, load_stall_zones
 
 WIB = timezone(timedelta(hours=7))
 ARP_ENTRY_RE = re.compile(r"^\s*(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F:-]{11,17})\s+\w+")
@@ -549,6 +550,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--public-quality", type=int, default=50)
     ap.add_argument("--firebase-project-id", default="smartcow-de25f")
     ap.add_argument("--no-viewer", action="store_true")
+    ap.add_argument("--stall-zones", default=str(BASE_DIR / "stall_zones.json"))
     ap.add_argument("--watchdog-sec", type=float, default=120.0)
     ap.add_argument("--max-iters", type=int, default=0)
     return ap.parse_args()
@@ -594,6 +596,10 @@ def main() -> int:
     names = {int(k): str(v) for k, v in model.names.items()}
     class_keys = ["cow_standing", "cow_lying", "person"]
 
+    zones_path = Path(args.stall_zones)
+    stall_zones = load_stall_zones(zones_path) if zones_path.is_file() else []
+    stall_tracker = StallTracker(stall_zones) if stall_zones else None
+
     live_state = LiveState(max_public_viewers=1, public_fps=args.public_fps)
     publisher = None
     agg = None
@@ -612,6 +618,7 @@ def main() -> int:
             every_s=round(1.0 / max(args.fps, 0.1), 2),
             window_sec=args.firebase_interval,
             zone_name=args.zone,
+            stall_zones=stall_zones,
         )
 
     reader = RtspReader(
@@ -644,6 +651,7 @@ def main() -> int:
                 tailnet_fps=args.stream_fps,
                 public_fps=args.public_fps,
                 public_quality=args.public_quality,
+                stall_zones=stall_zones,
             )
             viewer.start()
 
@@ -722,13 +730,20 @@ def main() -> int:
                         x1, y1, x2, y2 = [int(round(v)) for v in xyxy_list[idx]]
                         boxes.append((x1, y1, x2, y2, tid, label, float(box_conf)))
 
+            h, w = frame.shape[:2]
             now_mono = time.monotonic()
             now_epoch_ms = int(time.time() * 1000)
             last_frame_mono = now_mono
+
+            stall_postures: dict[str, str] = {}
+            unassigned_postures: list[str] = []
+            labeled_boxes: list[tuple] = list(boxes)
+            if stall_tracker:
+                stall_postures, unassigned_postures, box_labels = stall_tracker.observe(boxes, now_epoch_ms)
+                labeled_boxes = [(*b, box_labels.get(idx)) for idx, b in enumerate(boxes)]
             fps_achieved = 0.0 if last_infer_ts == 0.0 else 1.0 / max(now_mono - last_infer_ts, 1e-6)
             last_infer_ts = now_mono
 
-            h, w = frame.shape[:2]
             proc_cpu_pct = proc.cpu_percent(interval=None)
             sys_cpu_pct = psutil.cpu_percent(interval=None)
             sys_ram_pct = psutil.virtual_memory().percent
@@ -754,7 +769,7 @@ def main() -> int:
             }
             det_log.info(json.dumps(record, separators=(",", ":")))
             live_state.update_frame_ts(now_epoch_ms)
-            live_state.update_tracks(boxes, int(w), int(h), record)
+            live_state.update_tracks(labeled_boxes, int(w), int(h), record)
 
             if publisher and agg:
                 for day_key, run_id, payload in agg.add_sample(
@@ -765,11 +780,13 @@ def main() -> int:
                     counts.get("cow_lying", 0),
                     counts.get("person", 0),
                     cow_confs,
+                    stall_postures=stall_postures,
+                    unassigned_postures=unassigned_postures,
                 ):
                     publisher.enqueue(day_key, run_id, payload)
 
             if last_snap_ts == 0.0 or (now_mono - last_snap_ts) >= args.snapshot_interval:
-                annotated = draw_tracks(frame.copy(), boxes, int(w), int(h))
+                annotated = draw_tracks(frame.copy(), labeled_boxes, int(w), int(h), stall_zones=stall_zones)
                 save_snapshot_atomic(snapshot_path, annotated)
                 last_snap_ts = now_mono
 
