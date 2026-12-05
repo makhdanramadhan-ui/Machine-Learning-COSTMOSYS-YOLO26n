@@ -217,6 +217,7 @@ class LiveState:
         self._src_w = 0
         self._src_h = 0
         self._stats: dict = {"fb": {"status": None, "last_ts": None, "last_ts_ms": None, "path": None, "error": None}}
+        self._stalls: dict[str, str] = {}
         self._last_frame_epoch_ms = 0
         self._public_fps = public_fps
         self._max_public_viewers = max_public_viewers
@@ -229,6 +230,7 @@ class LiveState:
         src_w: int,
         src_h: int,
         stats: dict,
+        stalls: dict[str, str] | None = None,
     ) -> None:
         with self._lock:
             self._boxes = boxes
@@ -238,6 +240,7 @@ class LiveState:
             merged = dict(stats)
             merged["fb"] = fb
             self._stats = merged
+            self._stalls = dict(stalls) if stalls else {}
 
     def update_frame_ts(self, epoch_ms: int) -> None:
         with self._lock:
@@ -259,6 +262,7 @@ class LiveState:
     def get_public_status(self, last_frame_epoch_ms: int = 0) -> dict:
         with self._lock:
             stats = dict(self._stats)
+            stalls = dict(self._stalls)
             frame_ms = max(self._last_frame_epoch_ms, last_frame_epoch_ms)
         now_ms = int(time.time() * 1000)
         connected = bool(stats.get("ip")) and frame_ms > 0 and (now_ms - frame_ms) < 10000
@@ -272,6 +276,7 @@ class LiveState:
                 "cow_lying": int(stats.get("cow_lying") or 0),
                 "person": int(stats.get("person") or 0),
             },
+            "stalls": stalls,
             "cameraConnected": connected,
             "lastFrameTs": int(frame_ms),
             "viewers": self.public_stream.client_count(),

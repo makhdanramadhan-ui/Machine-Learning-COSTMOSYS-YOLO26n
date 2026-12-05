@@ -61,6 +61,12 @@ class TestLiveViewer(unittest.TestCase):
         state.public_stream.release()
         self.assertEqual(state.get_public_status(0)["viewers"], 0)
 
+    def test_public_status_exposes_stall_postures(self) -> None:
+        state = live_viewer.LiveState(max_public_viewers=1, public_fps=2.0)
+        state.update_tracks([], 1920, 1080, {"ip": "192.168.8.6", "fps": 5.0}, stalls={"S01": "standing", "S02": "lying"})
+        status = state.get_public_status(int(live_viewer.time.time() * 1000))
+        self.assertEqual(status["stalls"], {"S01": "standing", "S02": "lying"})
+
 
 if __name__ == "__main__":
     unittest.main()

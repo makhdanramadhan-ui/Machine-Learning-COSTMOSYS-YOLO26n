@@ -769,7 +769,7 @@ def main() -> int:
             }
             det_log.info(json.dumps(record, separators=(",", ":")))
             live_state.update_frame_ts(now_epoch_ms)
-            live_state.update_tracks(labeled_boxes, int(w), int(h), record)
+            live_state.update_tracks(labeled_boxes, int(w), int(h), record, stalls=stall_postures)
 
             if publisher and agg:
                 for day_key, run_id, payload in agg.add_sample(
