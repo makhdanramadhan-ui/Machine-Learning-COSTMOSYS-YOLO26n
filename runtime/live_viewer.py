@@ -13,6 +13,8 @@ from google.oauth2 import id_token
 
 ALLOWED_ORIGINS = frozenset(
     {
+        "https://costmosys.web.app",
+        "https://costmosys.firebaseapp.com",
         "https://smartcow-de25f.web.app",
         "https://smartcow-de25f.firebaseapp.com",
         "http://127.0.0.1:8766",

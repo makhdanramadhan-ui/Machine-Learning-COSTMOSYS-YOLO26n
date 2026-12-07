@@ -67,6 +67,13 @@ class TestLiveViewer(unittest.TestCase):
         status = state.get_public_status(int(live_viewer.time.time() * 1000))
         self.assertEqual(status["stalls"], {"S01": "standing", "S02": "lying"})
 
+    def test_allowed_origins_includes_costmosys_and_legacy(self) -> None:
+        self.assertIn("https://costmosys.web.app", live_viewer.ALLOWED_ORIGINS)
+        self.assertIn("https://costmosys.firebaseapp.com", live_viewer.ALLOWED_ORIGINS)
+        self.assertIn("https://smartcow-de25f.web.app", live_viewer.ALLOWED_ORIGINS)
+        self.assertIn("https://smartcow-de25f.firebaseapp.com", live_viewer.ALLOWED_ORIGINS)
+        self.assertIn("http://127.0.0.1:8766", live_viewer.ALLOWED_ORIGINS)
+
 
 if __name__ == "__main__":
     unittest.main()
