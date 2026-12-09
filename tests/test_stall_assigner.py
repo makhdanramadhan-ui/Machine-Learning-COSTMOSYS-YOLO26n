@@ -38,21 +38,22 @@ class TestStallAssigner(unittest.TestCase):
         self.assertEqual(assigned, {})
         self.assertEqual(unassigned, [0])
 
-    def test_night_frame_keeps_two_foreground_lying_cows_in_separate_stalls(self) -> None:
+    def test_night_frame_assigns_lying_cows_in_front_and_at_right_edge(self) -> None:
         standing_behind = (233, 419, 501, 707, 11, "cow_standing", 0.85)
         lying_behind = (306, 708, 704, 905, 12, "cow_lying", 0.49)
         lying_in_front = (373, 811, 984, 1080, 13, "cow_lying", 0.91)
+        lying_right_edge = (1708, 721, 1920, 1050, 14, "cow_lying", 0.63)
         for dets in (
-            [standing_behind, lying_behind, lying_in_front],
-            [lying_in_front, lying_behind, standing_behind],
+            [standing_behind, lying_behind, lying_in_front, lying_right_edge],
+            [lying_right_edge, lying_in_front, lying_behind, standing_behind],
         ):
             with self.subTest(first_track=dets[0][4]):
                 postures, unknown, labels = StallTracker(self.zones).observe(dets, 1000)
                 self.assertEqual(
                     {dets[i][4]: label for i, label in labels.items()},
-                    {11: "Sapi 3 - berdiri", 12: "Sapi 2 - berbaring", 13: "Sapi 1 - berbaring"},
+                    {11: "Sapi 3 - berdiri", 12: "Sapi 2 - berbaring", 13: "Sapi 1 - berbaring", 14: "Sapi 15 - berbaring"},
                 )
-                self.assertEqual(postures, {"S01": "lying", "S11": "lying", "S12": "standing"})
+                self.assertEqual(postures, {"S01": "lying", "S11": "lying", "S12": "standing", "S10": "lying"})
                 self.assertEqual(unknown, [])
 
     def test_labels_fifteen_cows_without_assigning_a_person(self) -> None:
