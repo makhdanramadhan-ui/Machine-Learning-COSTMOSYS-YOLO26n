@@ -20,13 +20,13 @@ class TestStallAssigner(unittest.TestCase):
             (286, 622, 902, 1063, 1, "cow_standing", 0.95),
             (235, 412, 543, 665, 3, "cow_standing", 0.79),
             (119, 345, 394, 524, 5, "cow_standing", 0.82),
-            (452, 250, 616, 405, 1385, "cow_standing", 0.44),
-            (566, 267, 682, 424, 1369, "cow_standing", 0.45),
+            (546, 250, 648, 405, 1385, "cow_standing", 0.44),
+            (546, 267, 650, 424, 1369, "cow_standing", 0.45),
         ]
         assigned, unassigned = assign_stalls(dets, self.zones)
         self.assertEqual(assigned["S01"][0], 0)
-        self.assertEqual(assigned["S02"][0], 1)
-        self.assertEqual(assigned["S03"][0], 2)
+        self.assertEqual(assigned["S11"][0], 1)
+        self.assertEqual(assigned["S13"][0], 2)
         self.assertIn("S05", assigned)
         self.assertEqual(len(unassigned), 1)
 
@@ -37,6 +37,25 @@ class TestStallAssigner(unittest.TestCase):
         assigned, unassigned = assign_stalls(dets, self.zones)
         self.assertEqual(assigned, {})
         self.assertEqual(unassigned, [0])
+
+    def test_labels_fifteen_cows_without_assigning_a_person(self) -> None:
+        anchors = [
+            (600, 950), (505, 640), (260, 615), (245, 505), (390, 407),
+            (237, 398), (205, 305), (484, 318), (590, 335), (699, 371),
+            (790, 398), (950, 450), (1350, 690), (1660, 674), (1850, 783),
+        ]
+        dets = [
+            (x - 32, y - 68, x + 32, y + 12, idx, "cow_standing", 0.85)
+            for idx, (x, y) in enumerate(anchors)
+        ]
+        dets.append((452, 250, 516, 330, 99, "person", 0.95))
+
+        postures, unassigned, labels = StallTracker(self.zones).observe(dets, 1000)
+
+        self.assertEqual(list(labels.get(i) for i in range(16)),
+                         [f"Sapi {i} - berdiri" for i in range(1, 16)] + ["Orang"])
+        self.assertEqual(postures["S11"], "standing")
+        self.assertEqual(unassigned, [])
 
     def test_posture_smoothing_ignores_single_frame_flicker(self) -> None:
         tracker = StallTracker(self.zones, smooth_window=5)
@@ -80,7 +99,7 @@ class TestStallAssigner(unittest.TestCase):
         self.assertEqual(payload["stallVersion"], 1)
         self.assertIn("counts", payload)
         self.assertIn("stalls", payload)
-        self.assertEqual(len(payload["stalls"]), 10)
+        self.assertEqual(set(payload["stalls"]), {f"S{i:02}" for i in range(1, 16)})
         s01 = payload["stalls"]["S01"]
         self.assertEqual(s01["label"], "Sapi 1")
         self.assertEqual(s01["name"], "")

@@ -89,6 +89,8 @@ yolo predict model=weights/yolo26n_640_s0_best.pt source=data/images/test imgsz=
 
 Model ini mendeteksi objek dan postur pada gambar. Model belum mencakup identifikasi sapi individual, pelacakan antar-frame, atau pengukuran durasi berbaring yang tervalidasi. Data juga berasal dari satu lokasi dan satu jenis kamera, sehingga hasilnya belum dapat digeneralisasikan ke kandang dengan sudut kamera atau kondisi berbeda.
 
+Runtime CCTV memakai 15 zona petak pada sudut kamera kandang saat ini. Label `Sapi 1`–`Sapi 15` mengikuti urutan petak pada kamera, bukan identitas yang dibawa sapi saat berpindah. Deteksi di luar zona tetap masuk hitungan dan ditandai `Sapi?`; petak yang tertutup atau kosong tidak dianggap terdeteksi.
+
 Hasil yang tersedia menjadi dasar untuk pengujian lapangan lebih lanjut, bukan pernyataan bahwa sistem sudah siap beroperasi tanpa pengawasan. Verifikasi label oleh manusia dan evaluasi pada kondisi pemasangan tetap diperlukan sebelum hasilnya digunakan sebagai data operasional.
 
 ## Lisensi
