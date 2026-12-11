@@ -30,6 +30,7 @@ from ultralytics import YOLO
 
 from herd_publisher import FirebaseHerdPublisher, HerdAggregator, file_sha256
 from live_viewer import FirebaseTokenVerifier, LiveState, LiveViewerServer, draw_tracks
+from ota_bridge import DEFAULT_ESP_RIGHT_MAC, OtaBridge
 from stall_assigner import StallTracker, load_stall_zones
 
 WIB = timezone(timedelta(hours=7))
@@ -640,6 +641,17 @@ def main() -> int:
         hosts = [h.strip() for h in args.viewer_hosts.split(",") if h.strip()]
         if hosts:
             verifier = FirebaseTokenVerifier(args.firebase_project_id)
+            ota_bridge = OtaBridge(
+                ota_password=env.get("ESP_OTA_PASSWORD") or env.get("OTA_PASSWORD", ""),
+                esp_right_ip=env.get("ESP_RIGHT_IP", ""),
+                esp_right_mac=env.get("ESP_RIGHT_MAC", DEFAULT_ESP_RIGHT_MAC),
+                lan_port=int(env.get("OTA_LAN_PORT", "8091") or "8091"),
+                wifi_ssid=env.get("OTA_WIFI_SSID", ""),
+                wifi_pass=env.get("OTA_WIFI_PASS", ""),
+                firebase_db_url=fb_url,
+                firebase_db_secret=fb_secret,
+                service_log=service_log,
+            )
             viewer = LiveViewerServer(
                 hosts=hosts,
                 port=args.viewer_port,
@@ -652,6 +664,7 @@ def main() -> int:
                 public_fps=args.public_fps,
                 public_quality=args.public_quality,
                 stall_zones=stall_zones,
+                ota_bridge=ota_bridge,
             )
             viewer.start()
 

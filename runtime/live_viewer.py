@@ -302,6 +302,7 @@ def _make_handler(
     state: LiveState,
     verifier: FirebaseTokenVerifier,
     latest_frame_epoch_fn: Callable[[], int],
+    ota_bridge=None,
 ):
     html_bytes = HTML_PAGE.encode("utf-8")
 
@@ -316,8 +317,8 @@ def _make_handler(
             if origin in ALLOWED_ORIGINS:
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
-                self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Firmware-Name")
 
         def _send_json(self, code: int, payload: dict, cors: bool = False) -> None:
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -370,6 +371,56 @@ def _make_handler(
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
 
+        def _require_admin(self, parsed):
+            token = self._extract_token(parsed)
+            if not token:
+                self._send_json(401, {"error": "unauthorized", "message": "Sesi login tidak valid."}, cors=True)
+                return None
+            try:
+                claims = verifier.verify(token)
+            except Exception:
+                self._send_json(401, {"error": "unauthorized", "message": "Sesi login tidak valid atau kedaluwarsa."}, cors=True)
+                return None
+            if ota_bridge is None:
+                self._send_json(503, {"error": "ota_unavailable", "message": "Bridge OTA belum aktif di PC kandang."}, cors=True)
+                return None
+            if not ota_bridge.is_admin(str(claims.get("sub") or "")):
+                self._send_json(403, {"error": "forbidden", "message": "Hanya akun Admin yang diizinkan mengunggah firmware OTA."}, cors=True)
+                return None
+            return claims
+
+        def do_POST(self) -> None:
+            parsed = urlparse(self.path)
+            path = parsed.path
+            if path not in ("/live/ota/right", "/live/ota/left"):
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            claims = self._require_admin(parsed)
+            if claims is None:
+                return
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(400, {"error": "invalid_length", "message": "Header Content-Length tidak valid."}, cors=True)
+                return
+            if content_length <= 0:
+                self._send_json(400, {"error": "empty_body", "message": "File firmware kosong."}, cors=True)
+                return
+            if content_length > 2 * 1024 * 1024:
+                self._send_json(413, {"error": "payload_too_large", "message": "Ukuran file melebihi batas 2 MB."}, cors=True)
+                return
+            try:
+                data = self.rfile.read(content_length)
+            except OSError:
+                self._send_json(400, {"error": "read_error", "message": "Gagal membaca body upload."}, cors=True)
+                return
+            target = "right" if path == "/live/ota/right" else "left"
+            filename = self.headers.get("X-Firmware-Name", "") or f"esp-{target}.bin"
+            code, payload = ota_bridge.upload(target, data, filename=filename)
+            self._send_json(code, payload, cors=True)
+
         def do_OPTIONS(self) -> None:
             parsed = urlparse(self.path)
             if parsed.path.startswith("/live/"):
@@ -405,6 +456,13 @@ def _make_handler(
                     self._stream_channel(state.tailnet_stream, cors=False, exp_epoch=None)
                 finally:
                     state.tailnet_stream.release()
+                return
+
+            if path == "/live/ota/status":
+                claims = self._require_admin(parsed)
+                if claims is None:
+                    return
+                self._send_json(200, ota_bridge.get_status(), cors=True)
                 return
 
             if path in ("/live/status.json", "/live/stream.mjpg"):
@@ -467,6 +525,7 @@ class LiveViewerServer:
         public_quality: int = 50,
         max_width: int = 960,
         stall_zones: list | None = None,
+        ota_bridge=None,
     ) -> None:
         self._hosts = hosts
         self._port = port
@@ -481,7 +540,7 @@ class LiveViewerServer:
         self._stall_zones = list(stall_zones or [])
         self._stop = threading.Event()
         self._servers: dict[str, ThreadingHTTPServer] = {}
-        self._handler_cls = _make_handler(state, verifier, latest_frame_epoch_fn)
+        self._handler_cls = _make_handler(state, verifier, latest_frame_epoch_fn, ota_bridge=ota_bridge)
         self._bind_thread = threading.Thread(target=self._bind_loop, daemon=True)
         self._render_thread = threading.Thread(target=self._render_loop, daemon=True)
 
