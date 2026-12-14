@@ -542,6 +542,8 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--snapshot-interval", type=float, default=30.0)
     ap.add_argument("--log-dir", default=str(BASE_DIR / "logs"))
     ap.add_argument("--snapshot-path", default=str(BASE_DIR / "snapshots" / "latest.jpg"))
+    ap.add_argument("--dataset-dir", default=str(BASE_DIR / "dataset"))
+    ap.add_argument("--dataset-interval", type=float, default=300.0)
     ap.add_argument("--firebase-interval", type=float, default=60.0)
     ap.add_argument("--zone", default="Kamera_Kandang")
     ap.add_argument("--no-firebase", action="store_true")
@@ -677,6 +679,7 @@ def main() -> int:
     last_seq = -1
     last_infer_ts = 0.0
     last_snap_ts = 0.0
+    last_dataset_ts = 0.0
     start_mono = time.monotonic()
     last_frame_mono: float | None = None
     snapshot_path = Path(args.snapshot_path)
@@ -800,6 +803,11 @@ def main() -> int:
                     unassigned_postures=unassigned_postures,
                 ):
                     publisher.enqueue(day_key, run_id, payload)
+
+            if args.dataset_interval > 0 and (last_dataset_ts == 0.0 or (now_mono - last_dataset_ts) >= args.dataset_interval):
+                stamp = datetime.now()
+                save_snapshot_atomic(Path(args.dataset_dir) / stamp.strftime("%Y%m%d") / f"{stamp:%Y%m%d_%H%M%S}.jpg", frame)
+                last_dataset_ts = now_mono
 
             if last_snap_ts == 0.0 or (now_mono - last_snap_ts) >= args.snapshot_interval:
                 annotated = draw_tracks(frame.copy(), labeled_boxes, int(w), int(h), stall_zones=stall_zones)
