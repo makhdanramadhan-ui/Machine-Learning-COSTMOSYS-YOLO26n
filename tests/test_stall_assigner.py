@@ -30,6 +30,12 @@ class TestStallAssigner(unittest.TestCase):
         self.assertIn("S05", assigned)
         self.assertEqual(len(unassigned), 1)
 
+    def test_night_frame_keeps_lying_cow_behind_rail_in_stall_three(self) -> None:
+        lying_behind_rail = (272, 505, 607, 650, 21, "cow_lying", 0.78)
+        _postures, unknown, labels = StallTracker(self.zones).observe([lying_behind_rail], 1000)
+        self.assertEqual(labels[0], "Sapi 3 - berbaring")
+        self.assertEqual(unknown, [])
+
     def test_unassigned_detection_outside_zones(self) -> None:
         dets = [
             (950, 750, 1100, 950, 99, "cow_lying", 0.80),
@@ -58,7 +64,7 @@ class TestStallAssigner(unittest.TestCase):
 
     def test_labels_fifteen_cows_without_assigning_a_person(self) -> None:
         anchors = [
-            (600, 950), (505, 640), (260, 615), (245, 505), (390, 407),
+            (600, 950), (540, 800), (260, 615), (245, 505), (390, 407),
             (237, 398), (205, 305), (484, 318), (590, 335), (699, 371),
             (790, 398), (950, 450), (1350, 690), (1660, 674), (1850, 783),
         ]
