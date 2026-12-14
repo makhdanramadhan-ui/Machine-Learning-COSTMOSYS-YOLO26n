@@ -535,6 +535,7 @@ def parse_args() -> argparse.Namespace:
     )
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--conf", type=float, default=0.25)
+    ap.add_argument("--person-conf", type=float, default=0.5)
     ap.add_argument("--fps", type=float, default=5.0)
     ap.add_argument("--threads", type=int, default=3)
     ap.add_argument("--device", default="cpu")
@@ -733,6 +734,8 @@ def main() -> int:
                 id_list = res.boxes.id.tolist() if res.boxes.id is not None else [None] * len(cls_list)
                 for idx, (cls_idx, box_conf, raw_tid) in enumerate(zip(cls_list, conf_list, id_list)):
                     label = names.get(int(cls_idx), str(int(cls_idx)))
+                    if label == "person" and box_conf < args.person_conf:
+                        continue
                     counts[label] = counts.get(label, 0) + 1
                     tid = int(raw_tid) if raw_tid is not None else None
                     if tid is not None:
