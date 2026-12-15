@@ -221,7 +221,7 @@ class OtaBridge:
         safe_uid = re.sub(r"[^A-Za-z0-9_-]", "", uid)
         if not safe_uid or safe_uid != uid:
             return False
-        url = f"{self._firebase_db_url}/users/{safe_uid}.json?auth={self._firebase_db_secret}"
+        url = f"{self._firebase_db_url}/access/{safe_uid}.json?auth={self._firebase_db_secret}"
         try:
             req = urllib.request.Request(url, method="GET")
             with urllib.request.urlopen(req, timeout=8.0) as resp:
