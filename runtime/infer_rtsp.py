@@ -29,7 +29,7 @@ import torch
 from ultralytics import YOLO
 
 from herd_publisher import FirebaseHerdPublisher, HerdAggregator, file_sha256
-from live_viewer import DEFAULT_MAX_PUBLIC_VIEWERS, FirebaseTokenVerifier, LiveState, LiveViewerServer, draw_tracks
+from live_viewer import DEFAULT_MAX_PUBLIC_VIEWERS, DEFAULT_PUBLIC_FPS, FirebaseTokenVerifier, LiveState, LiveViewerServer, draw_tracks
 from ota_bridge import DEFAULT_ESP_RIGHT_MAC, OtaBridge
 from stall_assigner import StallTracker, load_stall_zones
 
@@ -550,7 +550,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--viewer-hosts", default="127.0.0.1,100.65.15.86")
     ap.add_argument("--viewer-port", type=int, default=8090)
     ap.add_argument("--stream-fps", type=float, default=15.0)
-    ap.add_argument("--public-fps", type=float, default=2.0)
+    ap.add_argument("--public-fps", type=float, default=DEFAULT_PUBLIC_FPS)
     ap.add_argument("--public-quality", type=int, default=50)
     ap.add_argument("--max-public-viewers", type=int, default=DEFAULT_MAX_PUBLIC_VIEWERS)
     ap.add_argument("--firebase-project-id", default="smartcow-de25f")

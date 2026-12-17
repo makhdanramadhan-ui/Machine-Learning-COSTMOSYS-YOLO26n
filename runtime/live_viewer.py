@@ -179,6 +179,7 @@ def draw_tracks(frame, boxes: list[tuple], src_w: int, src_h: int, stall_zones: 
 STREAM_WRITE_TIMEOUT_S = 10.0
 STREAM_RESEND_INTERVAL_S = 2.0
 DEFAULT_MAX_PUBLIC_VIEWERS = 3
+DEFAULT_PUBLIC_FPS = 10.0
 
 
 class JpegChannel:
@@ -218,7 +219,7 @@ class JpegChannel:
 
 
 class LiveState:
-    def __init__(self, max_public_viewers: int = DEFAULT_MAX_PUBLIC_VIEWERS, public_fps: float = 2.0) -> None:
+    def __init__(self, max_public_viewers: int = DEFAULT_MAX_PUBLIC_VIEWERS, public_fps: float = DEFAULT_PUBLIC_FPS) -> None:
         self._lock = threading.Lock()
         self._boxes: list[tuple[int, int, int, int, int | None, str, float]] = []
         self._src_w = 0
@@ -532,7 +533,7 @@ class LiveViewerServer:
         latest_frame_epoch_fn: Callable[[], int] = lambda: 0,
         tailnet_fps: float = 15.0,
         tailnet_quality: int = 80,
-        public_fps: float = 2.0,
+        public_fps: float = DEFAULT_PUBLIC_FPS,
         public_quality: int = 50,
         max_width: int = 960,
         stall_zones: list | None = None,

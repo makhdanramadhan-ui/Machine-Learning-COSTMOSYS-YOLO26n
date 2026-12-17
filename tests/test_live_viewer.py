@@ -75,7 +75,9 @@ class TestLiveViewer(unittest.TestCase):
         for _ in range(3):
             self.assertTrue(state.public_stream.try_acquire(max_clients=state.max_public_viewers()))
         self.assertFalse(state.public_stream.try_acquire(max_clients=state.max_public_viewers()))
-        self.assertEqual(state.get_public_status(0)["maxViewers"], 3)
+        status = state.get_public_status(0)
+        self.assertEqual(status["maxViewers"], 3)
+        self.assertEqual(status["fps"], 10.0)
 
     def test_viewer_slot_released_after_client_leaves_while_frame_is_stale(self) -> None:
         state = live_viewer.LiveState()
