@@ -1,5 +1,8 @@
 import importlib.util
+import socket
 import sys
+import threading
+import time
 import types
 import unittest
 from pathlib import Path
@@ -66,6 +69,46 @@ class TestLiveViewer(unittest.TestCase):
         state.update_tracks([], 1920, 1080, {"ip": "192.168.8.6", "fps": 5.0}, stalls={"S01": "standing", "S02": "lying"})
         status = state.get_public_status(int(live_viewer.time.time() * 1000))
         self.assertEqual(status["stalls"], {"S01": "standing", "S02": "lying"})
+
+    def test_default_allows_three_public_viewers(self) -> None:
+        state = live_viewer.LiveState()
+        for _ in range(3):
+            self.assertTrue(state.public_stream.try_acquire(max_clients=state.max_public_viewers()))
+        self.assertFalse(state.public_stream.try_acquire(max_clients=state.max_public_viewers()))
+        self.assertEqual(state.get_public_status(0)["maxViewers"], 3)
+
+    def test_viewer_slot_released_after_client_leaves_while_frame_is_stale(self) -> None:
+        state = live_viewer.LiveState()
+        state.public_stream.publish(b"\xff\xd8stale-frame\xff\xd9")
+        verifier = mock.Mock()
+        verifier.verify.return_value = {"exp": time.time() + 3600}
+        handler = live_viewer._make_handler(state, verifier, lambda: 0)
+        server = live_viewer._ReuseServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = server.server_address[1]
+
+        def open_stream() -> socket.socket:
+            sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+            sock.sendall(b"GET /live/stream.mjpg?token=t HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            return sock
+
+        viewers = [open_stream() for _ in range(3)]
+        for sock in viewers:
+            self.assertIn(b"200", sock.recv(64))
+        rejected = open_stream()
+        self.assertIn(b"503", rejected.recv(64))
+        rejected.close()
+
+        for sock in viewers:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b"\x01\x00\x00\x00\x00\x00\x00\x00")
+            sock.close()
+
+        deadline = time.monotonic() + 10
+        while state.public_stream.client_count() and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.assertEqual(state.public_stream.client_count(), 0)
 
     def test_allowed_origins_includes_costmosys_and_legacy(self) -> None:
         self.assertIn("https://costmosys.web.app", live_viewer.ALLOWED_ORIGINS)

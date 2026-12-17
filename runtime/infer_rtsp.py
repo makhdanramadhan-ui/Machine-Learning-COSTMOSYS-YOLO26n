@@ -29,7 +29,7 @@ import torch
 from ultralytics import YOLO
 
 from herd_publisher import FirebaseHerdPublisher, HerdAggregator, file_sha256
-from live_viewer import FirebaseTokenVerifier, LiveState, LiveViewerServer, draw_tracks
+from live_viewer import DEFAULT_MAX_PUBLIC_VIEWERS, FirebaseTokenVerifier, LiveState, LiveViewerServer, draw_tracks
 from ota_bridge import DEFAULT_ESP_RIGHT_MAC, OtaBridge
 from stall_assigner import StallTracker, load_stall_zones
 
@@ -552,6 +552,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--stream-fps", type=float, default=15.0)
     ap.add_argument("--public-fps", type=float, default=2.0)
     ap.add_argument("--public-quality", type=int, default=50)
+    ap.add_argument("--max-public-viewers", type=int, default=DEFAULT_MAX_PUBLIC_VIEWERS)
     ap.add_argument("--firebase-project-id", default="smartcow-de25f")
     ap.add_argument("--no-viewer", action="store_true")
     ap.add_argument("--stall-zones", default=str(BASE_DIR / "stall_zones.json"))
@@ -604,7 +605,7 @@ def main() -> int:
     stall_zones = load_stall_zones(zones_path) if zones_path.is_file() else []
     stall_tracker = StallTracker(stall_zones) if stall_zones else None
 
-    live_state = LiveState(max_public_viewers=1, public_fps=args.public_fps)
+    live_state = LiveState(max_public_viewers=args.max_public_viewers, public_fps=args.public_fps)
     publisher = None
     agg = None
     fb_url = env.get("FIREBASE_DATABASE_URL", "").strip()

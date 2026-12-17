@@ -176,6 +176,11 @@ def draw_tracks(frame, boxes: list[tuple], src_w: int, src_h: int, stall_zones: 
     return frame
 
 
+STREAM_WRITE_TIMEOUT_S = 10.0
+STREAM_RESEND_INTERVAL_S = 2.0
+DEFAULT_MAX_PUBLIC_VIEWERS = 3
+
+
 class JpegChannel:
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -213,7 +218,7 @@ class JpegChannel:
 
 
 class LiveState:
-    def __init__(self, max_public_viewers: int = 1, public_fps: float = 2.0) -> None:
+    def __init__(self, max_public_viewers: int = DEFAULT_MAX_PUBLIC_VIEWERS, public_fps: float = 2.0) -> None:
         self._lock = threading.Lock()
         self._boxes: list[tuple[int, int, int, int, int | None, str, float]] = []
         self._src_w = 0
@@ -350,15 +355,21 @@ def _make_handler(
             if cors:
                 self._send_cors_headers()
             self.end_headers()
+            self.connection.settimeout(STREAM_WRITE_TIMEOUT_S)
             last_seq = 0
+            last_sent = 0.0
             try:
                 while True:
                     if exp_epoch is not None and time.time() >= exp_epoch:
                         break
                     seq, jpg = channel.wait(last_seq, timeout=1.0)
-                    if jpg is None or seq == last_seq:
+                    if jpg is None:
+                        continue
+                    sent_at = time.monotonic()
+                    if seq == last_seq and sent_at - last_sent < STREAM_RESEND_INTERVAL_S:
                         continue
                     last_seq = seq
+                    last_sent = sent_at
                     hdr = (
                         b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
                         + str(len(jpg)).encode("ascii")
