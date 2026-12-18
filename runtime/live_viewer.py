@@ -179,7 +179,7 @@ def draw_tracks(frame, boxes: list[tuple], src_w: int, src_h: int, stall_zones: 
 STREAM_WRITE_TIMEOUT_S = 10.0
 STREAM_RESEND_INTERVAL_S = 2.0
 DEFAULT_MAX_PUBLIC_VIEWERS = 3
-DEFAULT_PUBLIC_FPS = 10.0
+DEFAULT_PUBLIC_FPS = 7.0
 
 
 class JpegChannel:
